@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import User from '../models/User';
 import Application from '../models/Application';
 import AccountSequence from '../models/AccountSequence';
+import { PracticalError } from '../services/practicalScheduling';
 
 async function nextSequence(key: string, minimum: number, session?: ClientSession) {
   // Keep the high-water mark after deletions, and advance past imported legacy IDs.
@@ -34,10 +35,29 @@ export async function generateUniqueIndexNumber(session?: ClientSession, at = ne
 type StudentIdentity = { registration_number?: string; index_number?: string };
 type ApplicationIdentity = { registration_number?: string; generated_index_number?: string };
 
+export async function assignStudentRegistrationNumber(value: unknown, studentId: unknown, applicationId: string, session: ClientSession) {
+  if (value === undefined || (typeof value === 'string' && !value.trim())) return undefined;
+  const registration = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  const parts = /^(\d{2})T(\d{4,10})$/.exec(registration);
+  if (!parts || Number(parts[2]) === 0) throw new PracticalError(400, 'Enter a student registration number such as 26T0001.');
+  const exactNumber = new RegExp('^' + registration + '$', 'i');
+  const userConflict = await User.exists({
+    ...(studentId ? { _id: { $ne: studentId } } : {}),
+    $or: [{ registration_number: exactNumber }, { index_number: exactNumber }],
+  }).session(session);
+  const applicationConflict = await Application.exists({
+    _id: { $ne: applicationId },
+    $or: [{ registration_number: exactNumber }, { generated_index_number: exactNumber }],
+  }).session(session);
+  if (userConflict || applicationConflict) throw new PracticalError(409, 'That registration number is already in use.');
+  await AccountSequence.updateOne({ _id: 'student-index:' + parts[1] }, { $max: { value: Number(parts[2]) } }, { upsert: true, session });
+  return registration;
+}
+
 /** Allocate once for new students, while retaining identifiers already issued. */
-export async function resolveStudentIdentifiers(student?: StudentIdentity | null, application?: ApplicationIdentity | null, session?: ClientSession) {
+export async function resolveStudentIdentifiers(student?: StudentIdentity | null, application?: ApplicationIdentity | null, session?: ClientSession, requestedRegistration?: string) {
   const studentNumber = (value?: string) => /^\d{2}T\d+$/.test(value || '') ? value : undefined;
-  const registration_number = student?.registration_number || application?.registration_number ||
+  const registration_number = requestedRegistration || student?.registration_number || application?.registration_number ||
     studentNumber(student?.index_number) || studentNumber(application?.generated_index_number) || await generateUniqueRegistrationNumber(session);
   const index_number = student?.index_number || application?.generated_index_number ||
     studentNumber(registration_number) || await generateUniqueIndexNumber(session);

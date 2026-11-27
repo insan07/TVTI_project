@@ -175,15 +175,13 @@ export const submitApplication = async (req: Request, res: Response): Promise<vo
     // Consume the OTP verification record so it cannot be reused
     await consumeEmailVerification(email);
 
-    // Send confirmation email asynchronously (non-blocking)
-    sendApplicationSubmissionEmail({
-      to: application.email,
-      studentName: application.full_name
-    }).catch(emailErr => {
-      console.warn('Warning: Failed to send submission confirmation email:', emailErr);
-    });
+    // Send the acknowledgement without delaying the completed submission.
+    void sendApplicationSubmissionEmail({ to: application.email, studentName: application.full_name })
+      .then(delivery => {
+        if (!delivery.success) console.warn('Application confirmation email could not be delivered.');
+      })
+      .catch(() => console.warn('Application confirmation email could not be delivered.'));
 
-    // Notify Admins about the new student application
     await sendNotification({
       role: 'admin',
       title: 'New Course Application 📄',

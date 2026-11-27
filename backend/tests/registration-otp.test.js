@@ -11,9 +11,12 @@ const nodemailer = require('nodemailer');
 const OtpVerification = require('../dist/models/OtpVerification').default;
 const User = require('../dist/models/User').default;
 const Application = require('../dist/models/Application').default;
-const { sendOtpEmail } = require('../dist/services/emailService');
+const mail = require('../dist/services/emailService');
+const { sendOtpEmail } = mail;
 const { sendOtp, verifyOtp, isEmailVerified } = require('../dist/services/otpService');
 const { sendOtpHandler, verifyOtpHandler } = require('../dist/controllers/authController');
+const { submitApplication } = require('../dist/controllers/applicationController');
+const notifications = require('../dist/services/notificationService');
 
 const email = 'learner@example.test';
 const envKeys = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SERVICE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_PASSWORD'];
@@ -103,6 +106,48 @@ test('honors explicit Gmail SMTP host and STARTTLS port instead of a service pre
   assert.equal(transportOptions.port, 587);
   assert.equal(transportOptions.secure, false);
   assert.equal(transportOptions.service, undefined);
+});
+
+test('all active email senders include the same support footer in HTML and plain text', async () => {
+  const recipient = { to: email, studentName: 'Student & Co', registrationNumber: '26T0001' };
+  const code = { to: email, otp: '123456' };
+  await mail.sendOtpEmail(code);
+  await mail.sendPasswordResetOtpEmail(code);
+  await mail.sendPasswordChangeOtpEmail(code);
+  await mail.sendApplicationSubmissionEmail({ to: email, studentName: recipient.studentName });
+  await mail.sendCertificateVerificationOtpEmail({ ...recipient, ...code, indexNumber: recipient.registrationNumber });
+  await mail.sendApprovalEmail({ ...recipient, name: recipient.studentName, temporaryPassword: 'temporary-example' });
+  await mail.sendBatchAssignmentEmail({ ...recipient, courseName: 'Electrical', batchName: 'Batch A', startDate: '1 Dec', endDate: '3 Dec' });
+  await mail.sendRejectionEmail({ to: email, name: recipient.studentName, rejectionReason: 'Missing form' });
+  await mail.sendDeactivationEmail(recipient);
+  await mail.sendRawEmail(email, 'TVTI - Payment approved', 'Your payment was verified.');
+  assert.equal(deliveries.length, 10);
+  assert.match(deliveries.find(delivery => delivery.subject === 'TVTI - Confirm your password change').text, /123456/);
+  assert.match(deliveries.find(delivery => delivery.subject.startsWith('Twintec Course Application Confirmation')).html, /Student &amp; Co/);
+  for (const delivery of deliveries) {
+    assert.match(delivery.html, /href="tel:\+94765380715"/);
+    assert.match(delivery.html, /href="mailto:twintec\.official@gmail\.com"/);
+    assert.match(delivery.text, /Hotline: \+94765380715/);
+    assert.match(delivery.text, /Email: twintec\.official@gmail\.com/);
+  }
+});
+
+test('submitting a verified course application sends the applicant a themed acknowledgement', async (t) => {
+  record = storedRecord({ verified: true, verified_at: new Date() });
+  t.mock.method(OtpVerification, 'deleteOne', async () => { record = null; });
+  t.mock.method(Application, 'deleteMany', async () => {});
+  t.mock.method(Application, 'create', async (application) => ({ ...application, _id: 'application-id' }));
+  t.mock.method(notifications, 'sendNotification', async () => []);
+  const response = { status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; } };
+  await submitApplication({ body: {
+    full_name: 'Student & Co', email, phone: '0760000000', course_id: 'test-course', terms_accepted: true,
+  } }, response);
+  assert.equal(response.statusCode, 201);
+  assert.equal(response.body.application.status, 'pending');
+  assert.equal(deliveries.length, 1);
+  assert.equal(deliveries[0].to, email);
+  assert.match(deliveries[0].html, /Course Application Received/);
+  assert.match(deliveries[0].html, /twintec\.official@gmail\.com/);
 });
 
 test('successful delivery stores a hashed code, enforces cooldown, and verifies email', async () => {

@@ -5,7 +5,6 @@ const bcrypt = require('bcryptjs');
 const { MongoMemoryReplSet } = require('mongodb-memory-server-core');
 const User = require('../dist/models/User').default;
 const PaymentSlip = require('../dist/models/PaymentSlip').default;
-const Challenge = require('../dist/models/PasswordChangeChallenge').default;
 const email = require('../dist/services/emailService');
 const notifications = require('../dist/services/notificationService');
 const users = require('../dist/controllers/userController');
@@ -13,8 +12,8 @@ const auth = require('../dist/controllers/authController');
 const payments = require('../dist/controllers/paymentController');
 const credentials = require('../dist/services/accountCredentials');
 const { summarizePayment } = require('../dist/utils/paymentSummary');
-let replica, user, sent, notices;
-const originals = { otp: email.sendPasswordChangeOtpEmail, raw: email.sendRawEmail, notify: notifications.sendNotification };
+let replica, user, notices;
+const originals = { raw: email.sendRawEmail, notify: notifications.sendNotification };
 const response = () => ({ statusCode: 200, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; return this; } });
 const call = async (handler, body = {}, extra = {}) => { const res = response(); await handler({ user: { _id: user._id }, body, ...extra }, res); return res; };
 before(async () => {
@@ -24,58 +23,41 @@ before(async () => {
 }, { timeout: 120000 });
 beforeEach(async () => {
   await Promise.all(Object.values(mongoose.models).map(model => model.deleteMany({})));
-  sent = []; notices = [];
-  email.sendPasswordChangeOtpEmail = async options => { sent.push(options); return { success: true }; };
+  notices = [];
   email.sendRawEmail = async (...args) => { notices.push(args); return { success: true }; };
   notifications.sendNotification = async options => { notices.push(options); return []; };
   user = await User.create({ name: 'Student', email: 'student@test.invalid', role: 'student', password_hash: await bcrypt.hash('CurrentPassword1!', 10), payment_info: { total_fee: 1000, amount_paid: 0 } });
 });
 after(async () => {
-  email.sendPasswordChangeOtpEmail = originals.otp; email.sendRawEmail = originals.raw; notifications.sendNotification = originals.notify;
+  email.sendRawEmail = originals.raw; notifications.sendNotification = originals.notify;
   await mongoose.disconnect(); if (replica) await replica.stop();
 });
-const requestCode = () => call(users.sendPasswordChangeOtp, { currentPassword: 'CurrentPassword1!' });
-const change = async (otp, newPassword = 'NewPassword2!') => {
-  const verified = await call(users.verifyPasswordChangeIdentity, { method: 'otp', otp });
-  if (verified.statusCode !== 200) return verified;
-  return call(users.changePassword, { verificationToken: verified.body.verificationToken, newPassword, confirmPassword: newPassword });
-};
-
-test('email password verification requires a delivered OTP; code is hashed, single-use and omitted from responses', async () => {
-  assert.equal((await change('123456')).statusCode, 400);
-  assert.equal((await call(users.verifyPasswordChangeIdentity, { method: 'password', currentPassword: 'wrong' })).statusCode, 400); assert.equal(sent.length, 0);
-  const issued = await requestCode(); assert.equal(issued.statusCode, 200); assert.equal(sent[0].to, user.email); assert(!JSON.stringify(issued.body).includes(sent[0].otp));
-  const stored = await Challenge.findById(user._id); assert.notEqual(stored.otp_hash, sent[0].otp); assert(await bcrypt.compare(sent[0].otp, stored.otp_hash));
-  const changed = await change(sent[0].otp); assert.equal(changed.statusCode, 200);
-  const saved = await User.findById(user._id); assert(await bcrypt.compare('NewPassword2!', saved.password_hash)); assert.equal(await Challenge.countDocuments(), 0);
-  assert.equal((await call(users.changePassword, { currentPassword: 'NewPassword2!', newPassword: 'AnotherPassword3!', otp: sent[0].otp })).statusCode, 400);
-});
-test('resend cooldown, expired codes and five failed attempts are enforced', async () => {
-  await requestCode(); assert.equal((await requestCode()).statusCode, 429); assert.equal(sent.length, 1);
-  for (let i = 0; i < 5; i++) assert.equal((await change('000000')).statusCode, 400);
-  assert.equal((await change(sent[0].otp)).statusCode, 400);
-  await Challenge.updateOne({ _id: user._id }, { attempts: 0, expires_at: new Date(Date.now() - 1000) });
-  assert.equal((await change(sent[0].otp)).statusCode, 400); assert(await bcrypt.compare('CurrentPassword1!', (await User.findById(user._id)).password_hash));
-});
-test('email failure does not issue a usable OTP or report success', async () => {
-  email.sendPasswordChangeOtpEmail = async () => ({ success: false });
-  assert.equal((await requestCode()).statusCode, 503); assert.equal(await Challenge.countDocuments(), 0);
-});
-test('concurrent password changes consume the code only once', async () => {
-  await requestCode(); const results = await Promise.all([change(sent[0].otp), change(sent[0].otp, 'ThirdPassword3!')]);
+test('concurrent profile password updates can consume verification only once', async () => {
+  const verified = await call(users.verifyPasswordChangeIdentity, { method: 'password', currentPassword: 'CurrentPassword1!' });
+  assert.equal(verified.statusCode, 200);
+  const change = newPassword => call(users.changePassword, {
+    verificationToken: verified.body.verificationToken, newPassword, confirmPassword: newPassword,
+  });
+  const results = await Promise.all([change('NewPassword2!'), change('ThirdPassword3!')]);
   assert.equal(results.filter(result => result.statusCode === 200).length, 1);
 });
-test('temporary credential regeneration invalidates an earlier password-change challenge', async () => {
-  await requestCode(); await credentials.regenerateAccountCredentials(String(user._id));
-  assert.equal((await change(sent[0].otp)).statusCode, 403);
+
+test('temporary credential regeneration invalidates earlier profile verification', async () => {
+  const verified = await call(users.verifyPasswordChangeIdentity, { method: 'password', currentPassword: 'CurrentPassword1!' });
+  assert.equal(verified.statusCode, 200);
+  await credentials.regenerateAccountCredentials(String(user._id));
+  const changed = await call(users.changePassword, {
+    verificationToken: verified.body.verificationToken, newPassword: 'NewPassword2!', confirmPassword: 'NewPassword2!',
+  });
+  assert.equal(changed.statusCode, 403);
 });
-test('first login also requires OTP and cannot be used as a password-change bypass after setup', async () => {
+
+test('first login sets a permanent password without OTP and rejects repeat setup', async () => {
   await User.updateOne({ _id: user._id }, { must_change_password: true, temp_password_expires_at: new Date(Date.now() + 600000) });
   assert.equal((await call(auth.forceChangePassword, { newPassword: 'NewPassword2!' })).statusCode, 400);
-  assert.equal((await call(users.sendPasswordChangeOtp)).statusCode, 200);
-  const result = await call(auth.forceChangePassword, { newPassword: 'NewPassword2!', otp: sent[0].otp, newEmail: 'unverified@test.invalid' });
+  const result = await call(auth.forceChangePassword, { newPassword: 'NewPassword2!', confirmPassword: 'NewPassword2!', newEmail: 'unverified@test.invalid' });
   assert.equal(result.statusCode, 200); assert.equal(result.body.user.email, user.email); assert.equal(result.body.user.must_change_password, false);
-  assert.equal((await call(auth.forceChangePassword, { newPassword: 'AnotherPassword3!', otp: sent[0].otp })).statusCode, 400);
+  assert.equal((await call(auth.forceChangePassword, { newPassword: 'AnotherPassword3!', confirmPassword: 'AnotherPassword3!' })).statusCode, 400);
 });
 test('all payment reads show overpayments as credit and preserve pending receipts separately', async () => {
   const paid = await call(payments.recordManualPayment, { amount: 1200, payment_method: 'physical_cash' }, { params: { studentId: String(user._id) } });

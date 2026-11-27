@@ -9,6 +9,7 @@ import { changeAccountPassword } from '../services/passwordChange';
 import { PracticalError } from '../services/practicalScheduling';
 import { generateSessionToken } from '../config/auth';
 import { withAccountCredentialLock } from '../services/accountCredentialLock';
+import type { AuthRequest } from '../middleware/authMiddleware';
 
 export const login = async (req: Request, res: Response): Promise<void> => {
   const { email, identifier, password } = req.body;
@@ -86,9 +87,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
   }
 };
 
-export const forceChangePassword = async (req: Request, res: Response): Promise<void> => {
+export const forceChangePassword = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const user = await changeAccountPassword((req as any).user?._id, req.body, true);
+    const user = await changeAccountPassword(req.user._id, req.body, req.user.session_version || 0);
     res.json({ message: 'Password updated successfully. Access granted.', token: generateSessionToken(user), user: {
       _id: user._id, name: user.name, email: user.email, role: user.role,
       index_number: user.index_number, registration_number: user.registration_number,

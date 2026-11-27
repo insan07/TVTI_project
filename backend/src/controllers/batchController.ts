@@ -66,7 +66,7 @@ export const getBatchDetails = async (req: Request, res: Response): Promise<void
 };
 
 // Delivery happens after the transaction; notification failure must never report a saved batch as failed.
-async function notifyBatch(batch: any, previousInstructorIds: string[], created: boolean) {
+async function notifyBatch(batch: any, previousInstructorIds: string[], created: boolean, studentDetailsChanged = false) {
   let delivered = true;
   const safely = async (payload: any) => { try { await sendNotification(payload); } catch { delivered = false; } };
   const added = batch.instructor_ids.map(String).filter((id: string) => !previousInstructorIds.includes(id));
@@ -75,7 +75,7 @@ async function notifyBatch(batch: any, previousInstructorIds: string[], created:
   if (removed.length) await safely({ userIds: removed, title: 'Batch Assignment Updated', message: `You are no longer assigned to batch "${batch.name}".`, type: 'batch_assigned', relatedId: batch._id, link: '/instructor/home' });
   if (!created) {
     const payload = { title: 'Batch Updated', message: `The details for batch "${batch.name}" have been updated. Status: ${batch.status}.`, type: 'schedule_change', relatedId: batch._id, link: '/schedule' };
-    await safely({ ...payload, batchId: batch._id });
+    if (studentDetailsChanged) await safely({ ...payload, batchId: batch._id });
     if (batch.instructor_ids.length) await safely({ ...payload, userIds: batch.instructor_ids.map(String) });
   }
   return delivered;
@@ -90,8 +90,8 @@ export const createBatch = async (req: Request, res: Response): Promise<void> =>
 };
 export const updateBatch = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { batch, previousInstructorIds } = await saveManagedBatch(String(req.params.id), req.body);
-    const notification_sent = await notifyBatch(batch, previousInstructorIds, false);
+    const { batch, previousInstructorIds, studentDetailsChanged } = await saveManagedBatch(String(req.params.id), req.body);
+    const notification_sent = await notifyBatch(batch, previousInstructorIds, false, studentDetailsChanged);
     res.json({ ...batch.toObject(), notification_sent });
   } catch (error) { batchFailure(res, error); }
 };

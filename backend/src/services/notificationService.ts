@@ -213,6 +213,11 @@ export const sendNotification = async (options: SendNotificationOptions): Promis
       }
     }
 
+    if (type === 'student_enrolled' && targetUserIds.length) {
+      const instructors = await User.find({ _id: { $in: targetUserIds }, role: 'instructor', is_active: true }).select('_id');
+      targetUserIds = instructors.map(user => String(user._id));
+    }
+
     if (targetUserIds.length === 0) {
       return [];
     }

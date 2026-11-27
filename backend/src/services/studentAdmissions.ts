@@ -7,7 +7,7 @@ import Batch from '../models/Batch';
 import Course from '../models/Course';
 import Enrollment from '../models/Enrollment';
 import { practicalMutation, PracticalError } from './practicalScheduling';
-import { generateTemporaryPassword, resolveStudentIdentifiers } from '../utils/admissionIdentifiers';
+import { assignStudentRegistrationNumber, generateTemporaryPassword, resolveStudentIdentifiers } from '../utils/admissionIdentifiers';
 import { summarizePayment, paymentAmount } from '../utils/paymentSummary';
 
 const id = (value: any) => String(value?._id || value);
@@ -69,7 +69,8 @@ export async function approveStudentApplication(applicationId: string, body: any
     let student = matches[0];
     const { courses, batches } = await selectedAdmissionBatches(body.assigned_course_ids, body.assigned_batch_ids, student?._id, session);
     const payment = fees(body, courses.reduce((sum, course: any) => sum + (course.fee || 0), 0));
-    const { index_number: index, registration_number: registration } = await resolveStudentIdentifiers(student, application, session);
+    const requestedRegistration = await assignStudentRegistrationNumber(body.registration_number, student?._id, applicationId, session);
+    const { index_number: index, registration_number: registration } = await resolveStudentIdentifiers(student, application, session, requestedRegistration);
     const values = {
       name: application.full_name, email, phone: application.phone, nic: application.nic_number || student?.nic,
       date_of_birth: application.date_of_birth, gender: application.gender, address: application.address,
@@ -155,6 +156,7 @@ export async function regenerateApprovedApplicationCredentials(applicationId: st
     student.password_hash = password_hash;
     student.passwordResetOtpHash = undefined; student.passwordResetOtpExpiresAt = undefined;
     student.passwordResetTokenHash = undefined; student.passwordResetTokenExpiresAt = undefined;
+    student.session_version = (student.session_version || 0) + 1;
     student.must_change_password = true;
     student.temp_password_expires_at = new Date(Date.now() + 7 * 86400000);
     await student.save({ session });

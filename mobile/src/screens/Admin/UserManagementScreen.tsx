@@ -951,7 +951,6 @@ export default function UserManagementScreen() {
           {!isSelectMode && <WhatsAppOptionsMenu accessibilityLabel={`Student options for ${item.name}`} options={[
             { id: 'view', label: 'View Profile', onPress: () => handleOpenDetails(item._id) },
             ...(active ? [
-              { id: 'credentials', label: 'Send temporary credentials', onPress: () => handleSendCredentials(item) },
               { id: 'batch', label: 'Assign Batch', onPress: () => { setAssignStudentId(item._id); setAssignModalVisible(true); } },
               { id: 'complete', label: 'Mark Completed', onPress: () => handleMarkCompleted(item._id, item.name) },
               { id: 'deactivate', label: 'Deactivate', onPress: () => handleToggleActive(item._id, true, item.name) },
@@ -969,7 +968,7 @@ export default function UserManagementScreen() {
     const actions = [
       ...(active ? [{ title: 'Assign Batch', primary: true, action: () => { setDetailsModalVisible(false); setAssignStudentId(student._id); setAssignModalVisible(true); } }] : [{ title: 'Reactivate', primary: true, action: () => handleReactivateStudent(student._id, student.name) }]),
       { title: 'Payments', primary: false, action: () => { setDetailsModalVisible(false); void handleOpenPaymentDossier(student._id); } },
-      ...(active ? [{ title: 'Send temporary credentials', primary: false, action: () => handleSendCredentials(student) }, { title: 'Mark Completed', primary: false, action: () => handleMarkCompleted(student._id, student.name) }, { title: 'Deactivate', primary: false, action: () => handleToggleActive(student._id, true, student.name) }] : []),
+      ...(active ? [{ title: 'Mark Completed', primary: false, action: () => handleMarkCompleted(student._id, student.name) }, { title: 'Deactivate', primary: false, action: () => handleToggleActive(student._id, true, student.name) }] : []),
     ];
     return <View style={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{actions.map(action => <TouchableOpacity key={action.title} accessibilityRole="button" accessibilityLabel={`Student action ${action.title}`} onPress={action.action}
       style={{ flexGrow: 1, flexBasis: '45%', minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: action.primary ? design.accent : design.line, backgroundColor: action.primary ? design.accent : design.field }}><Text style={{ ...FONTS.semiBold, fontSize: 13, color: action.primary ? '#FFFFFF' : design.text }}>{action.title}</Text></TouchableOpacity>)}</View>;

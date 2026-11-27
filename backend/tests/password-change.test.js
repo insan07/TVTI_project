@@ -139,13 +139,16 @@ test('deactivated accounts cannot request codes, verify, or finish an authorized
   }
 });
 
-test('first-login still requires an email OTP and rejects the profile verification path', async () => {
+test('first login requires matching passwords and rejects the profile verification path', async () => {
   await User.updateOne({ _id: user._id }, { must_change_password: true, temp_password_expires_at: new Date(Date.now() + 600000) });
   await reject(verifyPassword, 403, /first-login/);
+  await reject(() => requestPasswordChangeOtp(user._id), 403, /first-login/);
+  assert.equal(deliveries.length, 0);
   await reject(() => changeAccountPassword(user._id, { newPassword }), 400, /do not match/);
-  await reject(() => changeAccountPassword(user._id, { newPassword }, true), 400, /six-digit/);
-  await requestPasswordChangeOtp(user._id);
-  const updated = await changeAccountPassword(user._id, { newPassword, otp: deliveries[0].otp }, true);
+  await reject(() => changeAccountPassword(user._id, { newPassword, confirmPassword: 'different' }, user.session_version), 400, /do not match/);
+  const firstLoginPayload = { newPassword, confirmPassword: newPassword };
+  await reject(() => changeAccountPassword(user._id, firstLoginPayload, user.session_version + 1), 401, /log in again/);
+  const updated = await changeAccountPassword(user._id, firstLoginPayload, user.session_version);
   assert.equal(updated.must_change_password, false);
   assert.equal(updated.temp_password_expires_at, undefined);
   assert(await bcrypt.compare(newPassword, updated.password_hash));

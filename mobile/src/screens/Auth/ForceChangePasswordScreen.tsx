@@ -11,7 +11,6 @@ import { useSafeAreaInsets, SafeAreaView } from 'react-native-safe-area-context'
 import { useTheme } from '../../context/ThemeContext';
 import { showToast } from '../../components/shared/Toast';
 import { AuthTextInput } from '../../components/shared/AuthForm';
-import PasswordChangeOtp from '../../components/shared/PasswordChangeOtp';
 
 export default function ForceChangePasswordScreen() {
   return <AuthBackdropProvider><ForceChangePasswordScreenContent /></AuthBackdropProvider>;
@@ -26,7 +25,6 @@ function ForceChangePasswordScreenContent() {
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [otp, setOtp] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [focusedInput, setFocusedInput] = useState<'new' | 'confirm' | null>(null);
@@ -62,12 +60,11 @@ function ForceChangePasswordScreenContent() {
       return;
     }
 
-    if (!/^\d{6}$/.test(otp)) { setErrorMsg('Send and enter the six-digit email verification code.'); return; }
     try {
       setLoading(true);
       const result = await api.put('/users/force-change-password', {
         newPassword,
-        otp,
+        confirmPassword,
       });
       await authContext.replaceSessionToken(result.data.token);
       showToast('Password updated successfully! Welcome to TVTI.', 'success');
@@ -257,7 +254,6 @@ function ForceChangePasswordScreenContent() {
         </TouchableOpacity>
       </View>
 
-      <PasswordChangeOtp otp={otp} onChange={setOtp} disabled={loading} />
       {/* Submit Button */}
       <TouchableOpacity
         style={styles.button}

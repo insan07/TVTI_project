@@ -23,7 +23,7 @@ export async function requestPasswordChangeOtp(userId: any) {
   const initial = await User.findById(userId);
   if (!initial) throw new PracticalError(404, 'Account not found.');
   return withAccountCredentialLock(initial.email, async () => {
-    const user = await account(userId, !!initial.must_change_password);
+    const user = await account(userId, false);
     const previous = await PasswordChangeChallenge.findById(userId);
     if (previous && previous.sent_at.getTime() + 60000 > Date.now()) throw new PracticalError(429, 'Please wait 60 seconds before requesting another code.');
     const otp = crypto.randomInt(100000, 1000000).toString();
@@ -76,17 +76,19 @@ export async function verifyPasswordChange(userId: any, body: any) {
   });
 }
 
-export async function changeAccountPassword(userId: any, body: any, firstLogin = false) {
-  const { newPassword, confirmPassword, otp, verificationToken } = body;
+export async function changeAccountPassword(userId: any, body: any, firstLoginSessionVersion?: number) {
+  const firstLogin = firstLoginSessionVersion !== undefined;
+  const { newPassword, confirmPassword, verificationToken } = body;
   if (typeof newPassword !== 'string' || newPassword.length < 6 || Buffer.byteLength(newPassword, 'utf8') > 72) throw new PracticalError(400, 'Use a password between 6 and 72 bytes (at least 6 characters).');
-  if (!firstLogin && newPassword !== confirmPassword) throw new PracticalError(400, 'New passwords do not match.');
+  if (newPassword !== confirmPassword) throw new PracticalError(400, 'New passwords do not match.');
   const initial = await User.findById(userId);
   if (!initial) throw new PracticalError(404, 'Account not found.');
   return withAccountCredentialLock(initial.email, async () => {
     const user = await account(userId, firstLogin);
-    if (firstLogin) {
-      await verifyChallenge(user, otp);
-    } else {
+    if (firstLogin && (user.session_version || 0) !== firstLoginSessionVersion) {
+      throw new PracticalError(401, 'Your password changed. Please log in again.');
+    }
+    if (!firstLogin) {
       if (typeof verificationToken !== 'string' || !/^[a-f0-9]{64}$/.test(verificationToken)) throw new PracticalError(410, 'Verify your current password or email code first.');
       const verification = await PasswordChangeVerification.findOne({ _id: userId, email: user.email,
         password_hash: user.password_hash, token_hash: hashToken(verificationToken), expires_at: { $gt: new Date() } });

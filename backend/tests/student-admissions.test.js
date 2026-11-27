@@ -9,6 +9,8 @@ const admissions=require('../dist/services/studentAdmissions');
 const controller=require('../dist/controllers/applicationController');
 const admin=require('../dist/controllers/adminController');
 const payments=require('../dist/controllers/paymentController');
+const notificationController = require('../dist/controllers/notificationController');
+const Notification = require('../dist/models/Notification').default;
 const PaymentSlip=require('../dist/models/PaymentSlip').default;
 const email=require('../dist/services/emailService'),notification=require('../dist/services/notificationService');
 let replica,courses,batches;
@@ -21,7 +23,7 @@ before(async()=>{
 },{timeout:120000});
 after(async()=>{email.sendApprovalEmail=originals.approval;email.sendRejectionEmail=originals.rejection;email.sendRawEmail=originals.raw;notification.sendNotification=originals.notification;await mongoose.disconnect();if(replica)await replica.stop()});
 beforeEach(async()=>{
- for(const model of[PaymentSlip,Enrollment,Application,Batch,Course,User])await model.deleteMany({});
+ for(const model of[PaymentSlip,Notification,Enrollment,Application,Batch,Course,User])await model.deleteMany({});
  courses=await Course.insertMany(['Electrical','Plumbing'].map(title=>({title,description:title,fee:1000,duration_weeks:12})));
  batches=await Batch.insertMany(courses.map((course,i)=>({name:'Batch '+i,course_id:course._id,start_date:new Date(),end_date:new Date('2099-01-01'),capacity:20,status:'active'})));
 });
@@ -47,6 +49,37 @@ test('approval creates exactly the selected enrollments and persists their batch
  assert.equal((await Application.findById(application._id)).registration_number,result.student.registration_number);
  const hash=result.student.password_hash;await fails(admissions.approveStudentApplication(String(application._id),input()),409);assert.equal((await User.findById(result.student._id)).password_hash,hash);
 });
+test('application approval honors a manual registration number and rejects invalid or conflicting numbers', async () => {
+ const application = await app('Custom');
+ const selection = input([0]);
+ await fails(admissions.approveStudentApplication(String(application._id), { ...selection, registration_number: 'bad number' }), 400);
+ const result = await admissions.approveStudentApplication(String(application._id), { ...selection, registration_number: '24t0842' });
+ assert.equal(result.student.registration_number, '24T0842');
+ assert.equal(result.student.index_number, '24T0842');
+ assert.equal(result.application.registration_number, '24T0842');
+ assert.equal(result.credentials.registration_number, '24T0842');
+
+ const second = await app('Duplicate');
+ await fails(admissions.approveStudentApplication(String(second._id), { ...selection, registration_number: '24T0842' }), 409);
+ assert.equal((await Application.findById(second._id)).status, 'pending');
+ assert.equal(await User.countDocuments(), 1);
+});
+
+test('other-student enrollment alerts neither reach students nor count toward their unread badge', async () => {
+ const { student } = await admissions.createManualStudent(manual());
+ const instructor = await User.create({ name: 'Instructor', email: 'teacher@test.invalid', role: 'instructor', password_hash: 'test-only' });
+ const enrollment = { title: 'New Students Enrolled', message: 'A student enrolled in this batch.', type: 'student_enrolled' };
+ const delivered = await originals.notification({ ...enrollment, userIds: [student._id, instructor._id] });
+ assert.deepEqual(delivered.map(item => String(item.user_id)), [String(instructor._id)]);
+ await Notification.create({ ...enrollment, user_id: student._id });
+ await originals.notification({ userIds: [student._id], title: 'Enrolled in Batch', message: 'You have been enrolled.', type: 'batch_assigned' });
+ const list = response(), count = response();
+ await notificationController.getMyNotifications({ user: student }, list);
+ await notificationController.getUnreadCount({ user: student }, count);
+ assert.deepEqual(list.body.map(item => item.type), ['batch_assigned']);
+ assert.equal(count.body.unread_count, 1);
+});
+
 test('wrong-course, inactive and full batches are rejected without partial student creation',async()=>{
  const application=await app();await fails(admissions.approveStudentApplication(String(application._id),{...input([0]),assigned_batch_ids:[String(batches[1]._id)]}),400);
  await Batch.updateOne({_id:batches[0]._id},{status:'completed'});await fails(admissions.approveStudentApplication(String(application._id),input([0])),400);
@@ -129,7 +162,7 @@ test('approved application resend emails new credentials without changing its st
  const res=response();await controller.resendApplicationCredentials({params:{id:String(application._id)}},res);email.sendApprovalEmail=async()=>({success:true});
  assert.equal(res.statusCode,200);assert.equal(res.body.email_sent,true);assert.equal(sent.temporaryPassword,res.body.credentials.temp_password);
  const student=await User.findById(first.student._id);assert(await bcrypt.compare(sent.temporaryPassword,student.password_hash));assert.equal(student.status,'completed');assert.equal(student.is_active,false);
- assert.equal(student.registration_number,first.student.registration_number);assert.equal(await Enrollment.countDocuments({student_id:student._id}),1);assert.equal((await Application.findById(application._id)).approval_email_sent,true);
+ assert.equal(student.registration_number,first.student.registration_number);assert.equal(student.session_version,first.student.session_version + 1);assert.equal(await Enrollment.countDocuments({student_id:student._id}),1);assert.equal((await Application.findById(application._id)).approval_email_sent,true);
 });
 
 test('resend is limited to approved applications with a matching student account',async()=>{

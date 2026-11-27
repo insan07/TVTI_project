@@ -4,9 +4,14 @@ import Notification from '../models/Notification';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { assignedUploadBatch } from '../services/uploadAccess';
 
+const visibleNotifications = (req: AuthRequest) => ({
+  user_id: req.user._id,
+  ...(req.user.role === 'student' ? { type: { $ne: 'student_enrolled' } } : {}),
+});
+
 export const getMyNotifications = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const notifications = await Notification.find({ user_id: req.user._id })
+    const notifications = await Notification.find(visibleNotifications(req))
       .sort({ createdAt: -1 })
       .lean();
     res.json(notifications);
@@ -17,7 +22,7 @@ export const getMyNotifications = async (req: AuthRequest, res: Response): Promi
 
 export const getUnreadCount = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const count = await Notification.countDocuments({ user_id: req.user._id, is_read: false });
+    const count = await Notification.countDocuments({ ...visibleNotifications(req), is_read: false });
     res.json({ unread_count: count });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });

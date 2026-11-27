@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import api from '../../services/api';
 import { FONTS } from '../../config/theme';
 import CourseBatchAssignments from '../../components/shared/CourseBatchAssignments';
+import StudentAdmissionModal from '../../components/shared/StudentAdmissionModal';
 import ManagementDialog from '../../components/shared/ManagementDialog';
 import { usersSectionTheme } from '../../components/shared/usersSectionTheme';
 import { Ionicons as Icon } from '@expo/vector-icons';
@@ -48,11 +49,9 @@ export default function ApplicationsManagementScreen({
   // Review Modal States
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [selectedAppForReview, setSelectedAppForReview] = useState<any>(null);
-  const [allAvailableCourses, setAllAvailableCourses] = useState<any[]>([]);
   const [assignedCourseIds, setAssignedCourseIds] = useState<string[]>([]);
   const [assignedBatchIds, setAssignedBatchIds] = useState<string[]>([]);
-  const [loadingCourses, setLoadingCourses] = useState(false);
-  const [approving, setApproving] = useState(false);
+  const [approvalFormVisible, setApprovalFormVisible] = useState(false);
 
   // Admin Payment Editor States
   const [adminTotalFee, setAdminTotalFee] = useState('0');
@@ -97,7 +96,6 @@ export default function ApplicationsManagementScreen({
 
   useEffect(() => {
     fetchPendingApplications();
-    fetchActiveCourses();
   }, []);
 
   useEffect(() => {
@@ -221,18 +219,6 @@ export default function ApplicationsManagementScreen({
     return app.status !== 'approved';
   });
 
-  const fetchActiveCourses = async () => {
-    try {
-      setLoadingCourses(true);
-      const res = await api.get('/courses/active');
-      setAllAvailableCourses(res.data || []);
-    } catch (e) {
-      console.warn('Failed to fetch active courses', e);
-    } finally {
-      setLoadingCourses(false);
-    }
-  };
-
   const onRefresh = () => {
     setRefreshing(true);
     fetchPendingApplications();
@@ -240,6 +226,7 @@ export default function ApplicationsManagementScreen({
 
   const handleOpenReviewModal = (app: any) => {
     setSelectedAppForReview(app);
+    setApprovalFormVisible(false);
 
     let initialIds: string[] = [];
     if (app.course_ids && app.course_ids.length > 0) {
@@ -261,46 +248,9 @@ export default function ApplicationsManagementScreen({
 
     setAdminTotalFee(String(calculatedFee));
     setAdminAmountPaid(app.amount_paid !== undefined ? String(app.amount_paid) : '0');
-    setAdminPaymentStatus(app.payment_status || (app.payment_method === 'bank_transfer' ? 'pending' : 'pending'));
+    setAdminPaymentStatus(app.payment_status || 'pending');
 
     setReviewModalVisible(true);
-  };
-
-  const toggleAssignedCourse = (courseId: string) => {
-    setAssignedCourseIds(prev => {
-      if (prev.includes(courseId)) {
-        if (prev.length === 1) {
-          const msg = 'At least one course must be assigned to the student.';
-          showFeedback('Notice', msg, 'info');
-          return prev;
-        }
-        return prev.filter(id => id !== courseId);
-      } else {
-        return [...prev, courseId];
-      }
-    });
-  };
-  const handlePromptApprove = () => {
-    if (!selectedAppForReview) return;
-    if (assignedCourseIds.length === 0) {
-      const msg = 'Please select at least one course to assign.';
-      showFeedback('Error', msg, 'error');
-      return;
-    }
-    if (assignedBatchIds.length !== assignedCourseIds.length) { showFeedback('Batch required', 'Select one batch for every selected course.'); return; }
-    Keyboard.dismiss();
-    setReviewModalVisible(false);
-    setConfirmModal({
-      visible: true,
-      title: 'Approve Application',
-      message: `Are you sure you want to approve registration for ${selectedAppForReview.full_name}?\n\nAn official student index number and credentials will be generated and dispatched via email.`,
-      type: 'info',
-      confirmText: 'Approve',
-      cancelText: 'Cancel',
-      onConfirm: () => {
-        handleApproveFromReview();
-      }
-    });
   };
 
   const handlePromptReject = () => {
@@ -321,49 +271,27 @@ export default function ApplicationsManagementScreen({
     });
   };
 
-  const handleApproveFromReview = async () => {
-    if (!selectedAppForReview) return;
-    if (assignedCourseIds.length === 0) {
-      const msg = 'Please select at least one course to assign.';
-      showFeedback('Error', msg, 'error');
-      return;
-    }
-
-    setApproving(true);
-    try {
-      const res = await api.put(`/admin/applications/${selectedAppForReview._id}/status`, {
-        status: 'approved',
-        assigned_course_ids: assignedCourseIds,
-        assigned_batch_ids: assignedBatchIds,
-        total_course_fee: Number(adminTotalFee) || 0,
-        amount_paid: Number(adminAmountPaid) || 0,
-        payment_status: adminPaymentStatus
+  const handleApplicationApproved = (data: any) => {
+    setApprovalFormVisible(false);
+    setReviewModalVisible(false);
+    if (data.application) setSelectedAppForReview(data.application);
+    if (data.credentials) {
+      setCredentialsTitle('Student Application Approved');
+      setCredentialsEmailSent(data.email_sent === true);
+      setApprovedCredentials(data.credentials);
+      setCredentialsModalVisible(true);
+    } else {
+      showFeedback('Success', 'Application approved successfully.', 'success', () => {
+        setSelectedAppForReview(null);
+        onApproved?.();
+        onBack?.();
       });
-
-      setReviewModalVisible(false);
-
-      if (res.data.credentials) {
-        setCredentialsTitle('Student Application Approved');
-        setCredentialsEmailSent(res.data.email_sent === true);
-        setApprovedCredentials(res.data.credentials);
-        setCredentialsModalVisible(true);
-      } else {
-        const msg = 'Application approved successfully.';
-        showFeedback('Success', msg, 'success', () => { setSelectedAppForReview(null); onApproved?.(); onBack?.(); });
-      }
-
-      fetchPendingApplications();
-      // Keep the acknowledgement or credentials visible until it is dismissed.
-    } catch (e: any) {
-      const msg = e.response?.data?.message || 'Failed to approve application';
-      showFeedback('Error', msg, 'error');
-    } finally {
-      setApproving(false);
     }
+    void fetchPendingApplications();
   };
 
   const handlePromptResendCredentials = () => {
-    if (!selectedAppForReview || resendingCredentials) return;
+    if (selectedAppForReview?.status !== 'approved' || resendingCredentials) return;
     Keyboard.dismiss();
     const applicationId = selectedAppForReview._id;
     setReviewModalVisible(false);
@@ -642,7 +570,7 @@ export default function ApplicationsManagementScreen({
   };
 
   const handleCloseApplicationFlow = () => {
-    if (approving || resendingCredentials || rejectingId) return;
+    if (resendingCredentials || rejectingId) return;
     if (confirmModal.visible) { setConfirmModal(current => ({ ...current, visible: false })); setReviewModalVisible(true); return; }
     if (feedback.visible) { const action = feedback.onOk; setFeedback(current => ({ ...current, visible: false })); if (action) action(); else setReviewModalVisible(true); return; }
     if (slipZoomModalVisible) { setSlipZoomModalVisible(false); return; }
@@ -653,6 +581,15 @@ export default function ApplicationsManagementScreen({
   };
 
   const renderContentBody = () => {
+    if (selectedAppForReview && approvalFormVisible) {
+      return <StudentAdmissionModal key={selectedAppForReview._id} target={{
+        kind: 'application', id: selectedAppForReview._id, name: selectedAppForReview.full_name,
+        email: selectedAppForReview.email,
+        registrationNumber: selectedAppForReview.registration_number,
+        courseIds: assignedCourseIds, batchIds: assignedBatchIds,
+        total: adminTotalFee, paid: adminAmountPaid, paymentStatus: adminPaymentStatus,
+      }} onClose={() => setApprovalFormVisible(false)} onSaved={handleApplicationApproved} />;
+    }
     if (selectedAppForReview) {
       return (
         <Modal visible transparent animationType="slide" onRequestClose={handleCloseApplicationFlow}>
@@ -831,8 +768,7 @@ export default function ApplicationsManagementScreen({
 
                   {/* 5. Admin Payment Amount & Status Editor Card */}
                   <View style={styles.adminFeeEditorCard}>
-                    <Text style={styles.adminFeeTitle}>Admin Fee & Tuition Editor</Text>
-                    <Text style={styles.adminFeeSub}>Adjust course tuition, amount received, and payment status:</Text>
+                    <Text style={styles.adminFeeTitle}>Payment Summary</Text>
 
                     <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
                       <View style={{ flex: 1 }}>
@@ -841,7 +777,7 @@ export default function ApplicationsManagementScreen({
                           style={styles.feeInput}
                           keyboardType="number-pad"
                           value={adminTotalFee}
-                          onChangeText={setAdminTotalFee}
+                          editable={false}
                           placeholder="e.g. 25000"
                         />
                       </View>
@@ -852,7 +788,7 @@ export default function ApplicationsManagementScreen({
                           style={styles.feeInput}
                           keyboardType="number-pad"
                           value={adminAmountPaid}
-                          onChangeText={setAdminAmountPaid}
+                          editable={false}
                           placeholder="e.g. 10000"
                         />
                       </View>
@@ -874,7 +810,7 @@ export default function ApplicationsManagementScreen({
                   <View style={styles.infoSectionCard}>
                     <Text style={styles.sectionCardHeaderTitle}>Courses and Batch Assignments</Text>
                     <View style={styles.infoDivider} />
-                    <CourseBatchAssignments courseIds={assignedCourseIds} batchIds={assignedBatchIds} onCoursesChange={setAssignedCourseIds} onBatchesChange={setAssignedBatchIds} readOnly={selectedAppForReview.status === 'approved'} />
+                    <CourseBatchAssignments courseIds={assignedCourseIds} batchIds={assignedBatchIds} onCoursesChange={setAssignedCourseIds} onBatchesChange={setAssignedBatchIds} readOnly />
                   </View>
 
                   <View style={{ height: 20 }} />
@@ -884,7 +820,7 @@ export default function ApplicationsManagementScreen({
                 <View style={styles.detailsFooter}>
                   {selectedAppForReview?.status === 'approved' ? (
                     <View style={{ gap: 10, flex: 1 }}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Resend approved application credentials" style={[styles.footerActionBtn, { backgroundColor: design.accent }]} disabled={resendingCredentials} onPress={handlePromptResendCredentials}><Text style={styles.footerActionText}>Resend Credentials</Text></TouchableOpacity>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Send temporary credentials" style={[styles.footerActionBtn, { backgroundColor: design.accent }]} disabled={resendingCredentials} onPress={handlePromptResendCredentials}><Text style={styles.footerActionText}>Send temporary credentials</Text></TouchableOpacity>
                       <View style={{ flexDirection: 'row', gap: 10 }}>
                       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reject approved application" style={[styles.footerActionBtn, { backgroundColor: design.field, borderWidth: 1, borderColor: design.line }]} onPress={handlePromptReject}><Text style={[styles.footerActionText, { color: design.text }]}>Reject Application</Text></TouchableOpacity>
                       <TouchableOpacity accessibilityRole="button" style={[styles.footerActionBtn, { backgroundColor: design.field, borderWidth: 1, borderColor: design.line }]} onPress={() => { setReviewModalVisible(false); setSelectedAppForReview(null); onBack?.(); }}><Text style={[styles.footerActionText, { color: design.text }]}>Close</Text></TouchableOpacity>
@@ -892,21 +828,16 @@ export default function ApplicationsManagementScreen({
                     </View>
                   ) : selectedAppForReview?.status === 'rejected' ? (
                     <TouchableOpacity accessibilityRole="button"                       style={[styles.footerActionBtn, { backgroundColor: design.accent, flex: 1 }]}
-                      onPress={handlePromptApprove}
-                      disabled={approving}
+                      onPress={() => setApprovalFormVisible(true)}
                       activeOpacity={0.85}
                     >
-                      {approving ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                      ) : (
-                        <Text style={styles.footerActionText}>Approve Application</Text>
-                      )}
+                      <Text style={styles.footerActionText}>Approve Application</Text>
                     </TouchableOpacity>
                   ) : (
                     <View style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
                       <TouchableOpacity accessibilityRole="button" style={[styles.footerActionBtn, { backgroundColor: design.field, borderWidth: 1, borderColor: design.line, flex: 1 }]}
                         onPress={handlePromptReject}
-                        disabled={approving || rejectingId !== null}
+                        disabled={rejectingId !== null}
                         activeOpacity={0.8}
                       >
                         {rejectingId ? (
@@ -917,15 +848,10 @@ export default function ApplicationsManagementScreen({
                       </TouchableOpacity>
 
                       <TouchableOpacity accessibilityRole="button"                         style={[styles.footerActionBtn, { backgroundColor: design.accent, flex: 1 }]}
-                        onPress={handlePromptApprove}
-                        disabled={approving}
+                        onPress={() => setApprovalFormVisible(true)}
                         activeOpacity={0.85}
                       >
-                        {approving ? (
-                          <ActivityIndicator color="#FFFFFF" size="small" />
-                        ) : (
-                          <Text style={styles.footerActionText}>Approve</Text>
-                        )}
+                        <Text style={styles.footerActionText}>Approve</Text>
                       </TouchableOpacity>
                     </View>
                   )}
@@ -1128,7 +1054,7 @@ export default function ApplicationsManagementScreen({
   };
 
   const renderFlowDialogs = (inline = false) => <>
-    <ManagementDialog inline={inline} visible={resendingCredentials || approving} title={approving ? "Approving application" : "Sending credentials"} message="Generating login credentials and emailing the student." busy confirmText="Sending…" onConfirm={() => {}} />
+    <ManagementDialog inline={inline} visible={resendingCredentials} title="Sending credentials" message="Generating login credentials and emailing the student." busy confirmText="Sending…" onConfirm={() => {}} />
     <ManagementDialog inline={inline} visible={confirmModal.visible} title={confirmModal.title} message={confirmModal.message} type={confirmModal.type}
       confirmText={confirmModal.confirmText || 'Confirm'} cancelText={confirmModal.cancelText || 'Cancel'}
       onCancel={() => { setConfirmModal(prev => ({ ...prev, visible: false })); if (selectedAppForReview) setReviewModalVisible(true); }}
@@ -1303,11 +1229,6 @@ const createStyles = (design: ReturnType<typeof usersSectionTheme>) => StyleShee
     fontSize: 16.5,
     fontWeight: 'bold',
     color: design.text,
-  },
-  adminFeeSub: { fontFamily: FONTS.regular.fontFamily,
-    fontSize: 12,
-    color: design.muted,
-    marginTop: 2,
   },
   feeInputLabel: { fontFamily: FONTS.semiBold.fontFamily,
     fontSize: 12,

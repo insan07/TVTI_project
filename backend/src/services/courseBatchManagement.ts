@@ -92,9 +92,18 @@ export async function saveManagedBatch(batchId: string | null, body: any) {
     }
     const values = { name, course_id: course._id, capacity, start_date, end_date, status, instructor_ids: instructorIds, room, schedule_json: { days: weekdays.filter(day => schedule.days.includes(day)), time } };
     const previousInstructorIds = existing?.instructor_ids.map(String) || [];
-    if (existing) { Object.assign(existing, values); await existing.save({ session }); return { batch: existing, previousInstructorIds }; }
+    if (existing) {
+      const scheduleChanged = existing.schedule_json?.time !== time ||
+        !values.schedule_json.days.every(day => existing.schedule_json?.days?.includes(day)) ||
+        existing.schedule_json?.days?.length !== values.schedule_json.days.length;
+      const studentDetailsChanged = existing.name !== name || existing.status !== status || existing.room !== room ||
+        +existing.start_date !== +start_date || +existing.end_date !== +end_date || scheduleChanged;
+      Object.assign(existing, values);
+      await existing.save({ session });
+      return { batch: existing, previousInstructorIds, studentDetailsChanged };
+    }
     const [batch] = await Batch.create([values], { session });
-    return { batch, previousInstructorIds };
+    return { batch, previousInstructorIds, studentDetailsChanged: false };
   });
 }
 
