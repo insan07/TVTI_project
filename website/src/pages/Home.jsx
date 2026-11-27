@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import SectionHeading from '../components/SectionHeading'
+import { contactDefaults } from '../contactDetails'
 
 
 
@@ -65,7 +66,7 @@ export default function Home() {
       month: 'DEC',
       category: 'ADMISSIONS',
       image: slideCert3,
-      summary: '2026 Enrollment has started, for more information please call 076 538 0715 / 078 538 0715.'
+      summary: `2026 enrollment has started. For more information, call ${contactDefaults.contact_phone}.`
     },
     {
       title: 'Certificate Awarding Ceremony 2025',
@@ -289,7 +290,7 @@ export default function Home() {
       month: 'DEC',
       category: 'ADMISSIONS',
       image: slideCert3,
-      summary: '2026 Enrollment has started, for more information please call 076 538 0715 / 078 538 0715.'
+      summary: `2026 enrollment has started. For more information, call ${contactDefaults.contact_phone}.`
     },
     {
       title: 'Certificate Awarding Ceremony 2025',

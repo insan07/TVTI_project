@@ -190,6 +190,9 @@ test('official credentials email is role-aware, escapes HTML, and keeps the same
   assert.match(mail.subject, /Instructor/); assert.doesNotMatch(mail.html, /<Teacher/); assert.match(mail.html, /&lt;Teacher &amp; Co&gt;/);
   for (const value of [options.registrationNumber, options.temporaryPassword, options.to]) { assert(mail.text.includes(value)); assert(mail.html.includes(value)); }
   for (const contact of ['+94765380715', 'twintec.official@gmail.com']) { assert(mail.text.includes(contact)); assert(mail.html.includes(contact)); }
+  assert.match(mail.html, /<code[^>]*font-weight:700[^>]*>TVTI@secret_123456789<\/code>/);
+  assert.match(mail.text, /Temporary Password\nTVTI@secret_123456789\nSelect or press and hold/);
+  assert.match(renderCredentialEmail({ ...options, temporaryPassword: 'A<&>B' }).html, />A&lt;&amp;&gt;B<\/code>/);
   assert.match(mail.text, /first login/); assert.match(mail.text, /previous temporary passwords no longer work/);
   assert.equal((await originals.account(options)).success, false); // no SMTP configured in this isolated suite
 });

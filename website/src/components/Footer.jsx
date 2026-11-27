@@ -1,20 +1,12 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Link } from 'react-router-dom'
 import logoImg from '../assets/logo.png'
+import { directionsUrl, openingDays, openingHours } from '../contactDetails'
 import { useSiteSettings } from '../context/SiteSettingsContext'
 
 export default function Footer() {
   const { settings } = useSiteSettings()
   const currentYear = new Date().getFullYear()
-  const [email, setEmail] = useState('')
-
-  const handleSubscribe = (e) => {
-    e.preventDefault()
-    if (!email) return
-    alert(`Thank you for subscribing! We've sent a confirmation to: ${email}`)
-    setEmail('')
-  }
-
   const usefulLinks = [
     { name: 'About Us', path: '/about' },
     { name: 'Courses', path: '/courses' },
@@ -29,7 +21,7 @@ export default function Footer() {
     <footer className="bg-brand-black text-brand-white border-t border-brand-charcoal pt-16 pb-8 font-sans select-none">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 xl:px-16">
         
-        {/* 4-Column Desktop Grid / Stacked Mobile Layout */}
+        {/* Three-column footer */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-12 mb-12 text-left">
           
           {/* Column 1: Logo, Tagline, Social Icons (3 Cols Desktop) */}
@@ -73,7 +65,7 @@ export default function Footer() {
           </div>
 
           {/* Column 2: Useful Links (2 Cols Desktop) */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="lg:col-span-3 space-y-4">
             <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-brand-orange">
               Useful Links
             </h3>
@@ -103,7 +95,7 @@ export default function Footer() {
           </div>
 
           {/* Column 3: Contact & Hours (3 Cols Desktop) */}
-          <div className="lg:col-span-3 space-y-4">
+          <div className="lg:col-span-5 space-y-4">
             <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-brand-orange">
               Contact Info
             </h3>
@@ -113,20 +105,20 @@ export default function Footer() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
                 </svg>
-                <span>{settings?.address || 'Mannar Road, Puttalam, Sri Lanka'}</span>
+                <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand-orange transition-colors">{settings.address}</a>
               </li>
               <li className="flex items-center space-x-2.5">
                 <svg className="h-5 w-5 text-brand-orange flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.94.725l.548 2.2a1 1 0 01-.321.988l-1.305.98a10.582 10.582 0 004.872 4.872l.98-1.305a1 1 0 01.988-.321l2.2.548a1 1 0 01.725.94V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                 </svg>
-                <span>{settings?.contact_phone || '076 538 0715 / 078 538 0715'}</span>
+                <a href={`tel:${settings.contact_phone.replace(/\s/g, '')}`} className="hover:text-brand-orange transition-colors">{settings.contact_phone}</a>
               </li>
               <li className="flex items-center space-x-2.5">
                 <svg className="h-5 w-5 text-brand-orange flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                 </svg>
-                <a href={`mailto:${settings?.contact_email || 'twintec.official@gmail.com'}`} className="hover:text-brand-orange transition-colors">
-                  {settings?.contact_email || 'twintec.official@gmail.com'}
+                <a href={`mailto:${settings.contact_email}`} className="hover:text-brand-orange transition-colors">
+                  {settings.contact_email}
                 </a>
               </li>
               <li className="flex items-start space-x-2.5 pt-1 border-t border-brand-charcoal/50">
@@ -134,37 +126,10 @@ export default function Footer() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <div className="flex flex-col text-xs text-brand-light/65">
-                  <span className="font-bold text-brand-light">Sat - Thu: 8:30 AM - 5:00 PM</span>
-                  <span className="text-red-400 font-semibold">Friday Closed</span>
+                  <span className="font-bold text-brand-light">{openingDays} · {openingHours}</span>
                 </div>
               </li>
             </ul>
-          </div>
-
-          {/* Column 4: Newsletter (3 Cols Desktop) */}
-          <div className="lg:col-span-3 space-y-4">
-            <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-brand-orange">
-              Newsletter
-            </h3>
-            <p className="text-brand-light/60 text-xs sm:text-sm leading-relaxed">
-              Subscribe to stay updated with new batches, intake announcements, and scholarship openings.
-            </p>
-            <form onSubmit={handleSubscribe} className="flex flex-col gap-2 pt-1">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Your email address"
-                className="w-full bg-brand-charcoal text-brand-white border border-brand-charcoal focus:border-brand-orange focus:outline-none rounded-lg px-4 py-2.5 text-xs font-sans placeholder-brand-light/30 transition-all min-h-[40px]"
-              />
-              <button
-                type="submit"
-                className="w-full bg-brand-orange text-brand-white font-heading font-extrabold text-xs uppercase tracking-wider py-2.5 rounded-lg hover:bg-brand-white hover:text-brand-black transition-all duration-300 min-h-[40px]"
-              >
-                Subscribe
-              </button>
-            </form>
           </div>
 
         </div>

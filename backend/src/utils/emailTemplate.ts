@@ -5,12 +5,20 @@ const email = 'twintec.official@gmail.com';
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g,
   character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]!));
 
-export function renderTvtiEmail(subject: string, title: string, body: string) {
-  const paragraphs = body.split(/\n{2,}/).map(paragraph =>
-    `<p style="margin:0 0 16px;color:#334155;line-height:1.6;overflow-wrap:anywhere;">${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`).join('');
+type CopyableValue = { label: string; value: string; copyHint: string };
+
+export function renderTvtiEmail(subject: string, title: string, body: string | (string | CopyableValue)[]) {
+  const blocks = typeof body === 'string' ? body.split(/\n{2,}/) : body;
+  const plainText = typeof body === 'string' ? body : blocks.map(block => typeof block === 'string' ? block : `${block.label}\n${block.value}\n${block.copyHint}`).join('\n\n');
+  const paragraphs = blocks.map(paragraph => typeof paragraph === 'string' ?
+    `<p style="margin:0 0 16px;color:#334155;line-height:1.6;overflow-wrap:anywhere;">${escapeHtml(paragraph).replace(/\n/g, '<br>')}</p>`
+      : `<div style="margin:0 0 16px;padding:14px 16px;background:#fff7ed;border:1px solid #fdba74;border-radius:8px;color:#7c2d12;">
+<strong style="font-size:14px;">${escapeHtml(paragraph.label)}</strong>
+<code dir="ltr" style="display:block;margin:6px 0 8px;font-family:Consolas,monospace;font-size:20px;font-weight:700;line-height:1.4;color:#431407;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;">${escapeHtml(paragraph.value)}</code>
+<span style="font-size:13px;line-height:1.5;">${escapeHtml(paragraph.copyHint)}</span></div>`).join('');
   return {
     subject,
-    text: `${institute}\n${title}\n\n${body}\n\nNeed help? Contact TVTI.\nHotline: ${hotline}\nEmail: ${email}`,
+    text: `${institute}\n${title}\n\n${plainText}\n\nNeed help? Contact TVTI.\nHotline: ${hotline}\nEmail: ${email}`,
     html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#f1f5f9;font-family:Arial,sans-serif;color:#0f172a;">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px;">

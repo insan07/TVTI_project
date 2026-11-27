@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import SectionHeading from '../components/SectionHeading'
 import Card from '../components/Card'
 import Button from '../components/Button'
+import { directionsUrl, mapEmbedUrl, openingDays, openingHours } from '../contactDetails'
 import { useSiteSettings } from '../context/SiteSettingsContext'
 
 export default function Contact() {
@@ -13,10 +14,10 @@ export default function Contact() {
     if (metaDesc) {
       metaDesc.setAttribute(
         'content',
-        'Contact TVTI Puttalam. Reach us at 076 538 0715, email twintec.official@gmail.com, view our campus location on maps, or submit a message directly.'
+        `Contact TVTI in ${settings.address}. Call ${settings.contact_phone}, email ${settings.contact_email}, or get directions to campus.`
       )
     }
-  }, [])
+  }, [settings.address, settings.contact_phone, settings.contact_email])
 
   // Contact Form State
   const [contactData, setContactData] = useState({
@@ -41,8 +42,7 @@ export default function Contact() {
     setContactError('')
     setContactLoading(true)
 
-    // Build mailto link to automatically send email to twintec.official@gmail.com
-    const recipient = 'twintec.official@gmail.com'
+    const recipient = settings.contact_email
     const emailSubject = encodeURIComponent(`[TVTI Website Inquiry] ${contactData.subject} - ${contactData.name.trim()}`)
     const emailBody = encodeURIComponent(
       `Full Name: ${contactData.name.trim()}\n` +
@@ -108,7 +108,7 @@ export default function Contact() {
           <div className="lg:col-span-6 space-y-8 text-left">
             <SectionHeading
               title="Get In Touch"
-              subtitle="Have questions about TVTI certificate courses, workshop schedules, or campus location?"
+              subtitle="Have questions about TVTI certificate courses, admissions, or campus location?"
               align="left"
             />
 
@@ -125,7 +125,7 @@ export default function Contact() {
                 <div className="space-y-1">
                   <h4 className="font-heading font-bold text-xs uppercase tracking-wider text-brand-charcoal/50">Campus Address</h4>
                   <p className="font-sans text-brand-black text-sm sm:text-base font-semibold">
-                    {settings?.address || 'Mannar Road, Puttalam, Sri Lanka'}
+                    {settings.address}
                   </p>
                 </div>
               </div>
@@ -140,7 +140,7 @@ export default function Contact() {
                 <div className="space-y-1">
                   <h4 className="font-heading font-bold text-xs uppercase tracking-wider text-brand-charcoal/50">Admissions Hotline</h4>
                   <p className="font-sans text-brand-black text-sm sm:text-base font-semibold">
-                    {settings?.contact_phone || '076 538 0715 / 078 538 0715'}
+                    <a href={`tel:${settings.contact_phone.replace(/\s/g, '')}`} className="hover:text-brand-orange transition-colors">{settings.contact_phone}</a>
                   </p>
                 </div>
               </div>
@@ -155,8 +155,8 @@ export default function Contact() {
                 <div className="space-y-1">
                   <h4 className="font-heading font-bold text-xs uppercase tracking-wider text-brand-charcoal/50">Support Email</h4>
                   <p className="font-sans text-brand-black text-sm sm:text-base font-semibold">
-                    <a href={`mailto:${settings?.contact_email || 'twintec.official@gmail.com'}`} className="hover:text-brand-orange transition-colors">
-                      {settings?.contact_email || 'twintec.official@gmail.com'}
+                    <a href={`mailto:${settings.contact_email}`} className="hover:text-brand-orange transition-colors">
+                      {settings.contact_email}
                     </a>
                   </p>
                 </div>
@@ -179,12 +179,8 @@ export default function Contact() {
                   </thead>
                   <tbody className="bg-brand-white divide-y divide-black/5 text-sm font-sans text-brand-charcoal">
                     <tr>
-                      <td className="px-4 py-3 font-semibold">Saturday - Thursday</td>
-                      <td className="px-4 py-3 font-semibold text-emerald-700">8:30 AM - 5:00 PM</td>
-                    </tr>
-                    <tr className="bg-brand-light/20">
-                      <td className="px-4 py-3 font-semibold">Friday</td>
-                      <td className="px-4 py-3 text-red-500 font-semibold uppercase tracking-wider text-xs">Closed</td>
+                      <td className="px-4 py-3 font-semibold">{openingDays}</td>
+                      <td className="px-4 py-3 font-semibold text-emerald-700">{openingHours}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -222,13 +218,17 @@ export default function Contact() {
             {/* Map wrapper card */}
             <div className="w-full h-full overflow-hidden rounded-xl border border-black/5 shadow-md bg-brand-light">
               <iframe
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3950.4856094611413!2d79.8271701!3d8.0308075!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3afda5629c1fb29c%3A0xe54d4f3b7b3b9b9c!2sPuttalam%2C%20Sri%20Lanka!5e0!3m2!1sen!2slk!4v1690000000000"
+                src={mapEmbedUrl}
                 className="w-full h-80 sm:h-96 md:h-[450px] border-0"
                 allowFullScreen=""
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                title="TVTI Puttalam Map Location"
+                title="Twintec VTI campus in Puttalam"
               />
+              <a href={directionsUrl} target="_blank" rel="noopener noreferrer"
+                className="block bg-brand-white px-4 py-3 text-center font-semibold text-brand-black hover:text-brand-orange transition-colors">
+                Get directions on Google Maps
+              </a>
             </div>
           </div>
 
@@ -329,7 +329,6 @@ export default function Contact() {
                   >
                     <option value="General Inquiry">General Inquiry</option>
                     <option value="Certificate Course Details">Certificate Course Details</option>
-                    <option value="Workshop & Class Schedules">Workshop & Class Schedules</option>
                     <option value="Certificate Verification Help">Certificate Verification Help</option>
                     <option value="Other Questions">Other Questions</option>
                   </select>

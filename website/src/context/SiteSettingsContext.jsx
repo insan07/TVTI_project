@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
+import { contactDefaults } from '../contactDetails';
+
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const SiteSettingsContext = createContext();
@@ -9,10 +11,8 @@ export function SiteSettingsProvider({ children }) {
     site_title: 'Twintec VTI',
     announcement_banner: 'Admissions are OPEN for 2026 batches! Register now to secure your seat.',
     show_announcement: true,
-    contact_phone: '076 538 0715 / 078 538 0715',
-    contact_email: 'info@twintec.edu.lk',
+    ...contactDefaults,
     whatsapp_number: '+94771234567',
-    address: 'Mannar Road, Puttalam, Sri Lanka',
     registration_open: true,
     maintenance_mode: false,
     maintenance_message: 'The website is currently undergoing scheduled maintenance. Please check back shortly.',
@@ -25,9 +25,18 @@ export function SiteSettingsProvider({ children }) {
       const res = await fetch(`${API_URL}/api/settings`);
       if (res.ok) {
         const data = await res.json();
+        // Keep administrator overrides while upgrading the legacy public contact defaults.
+        const phone = data.contact_phone?.trim();
+        const email = data.contact_email?.trim();
+        const address = data.address?.trim();
+        const legacyPhones = ['+94771234567', '0765380715/0785380715'];
+        const legacyAddresses = ['Mannar Road, Puttalam, Sri Lanka', 'Twintec VTI Main Campus, Sri Lanka'];
         setSettings((prev) => ({
           ...prev,
           ...data,
+          contact_phone: phone && !legacyPhones.includes(phone.replace(/\s/g, '')) ? phone : contactDefaults.contact_phone,
+          contact_email: email && email.toLowerCase() !== 'info@twintec.edu.lk' ? email : contactDefaults.contact_email,
+          address: address && !legacyAddresses.includes(address) ? address : contactDefaults.address,
         }));
       }
     } catch (err) {

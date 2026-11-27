@@ -1,6 +1,6 @@
 import { KeyboardTextInput as TextInput, KeyboardScrollView as ScrollView, KeyboardAvoidingView } from '../../components/shared/KeyboardForm';
 import React, { useState, useEffect, useContext, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Modal, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Linking, Modal, Platform } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import api from '../../services/api';
@@ -13,6 +13,9 @@ import MainPageHeader from '../../components/shared/MainPageHeader';
 import ScreenBackground from '../../components/shared/ScreenBackground';
 import StudentPayments from '../../components/shared/StudentPayments';
 import ProfilePasswordChange from '../../components/shared/ProfilePasswordChange';
+
+const supportPhone = '+94765380715';
+const supportEmail = 'twintec.official@gmail.com';
 
 export default function ProfileScreen() {
   const context = useContext(AuthContext);
@@ -65,6 +68,15 @@ export default function ProfileScreen() {
   useEffect(() => {
     fetchProfile();
   }, []);
+
+  const openSupportLink = async (url: string) => {
+    try {
+      await Linking.openURL(url);
+    } catch {
+      setHelpModalVisible(false);
+      showAck('Contact TVTI Support', `Mobile: ${supportPhone}\nEmail: ${supportEmail}`, 'info');
+    }
+  };
 
   const fetchProfile = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -583,7 +595,7 @@ export default function ProfileScreen() {
       {/* ========================================================================= */}
       {/* HELP & SUPPORT MODAL */}
       {/* ========================================================================= */}
-      <Modal visible={helpModalVisible} animationType="fade" transparent={true}>
+      <Modal visible={helpModalVisible} animationType="fade" transparent={true} onRequestClose={() => setHelpModalVisible(false)}>
         <View style={styles.popupOverlay}>
           <View style={styles.popupCard}>
             <View style={[styles.popupIconCircle, { backgroundColor: '#FEF3C7' }]}>
@@ -592,9 +604,11 @@ export default function ProfileScreen() {
             <Text style={styles.popupTitle}>TVTI Support</Text>
             <Text style={styles.popupMessage}>
               Need assistance with your courses, timetable, or student account? Contact the TVTI Student Support Desk.
-              {'\n\n'}
-              Email: support@tvti.edu{'\n'}
-              Phone: +94 11 234 5678
+            </Text>
+            <Text selectable style={styles.popupMessage}>
+              Mobile: <Text accessibilityRole="link" style={styles.supportLink} onPress={() => { void openSupportLink(`tel:${supportPhone}`); }}>{supportPhone}</Text>
+              {'\n'}
+              Email: <Text accessibilityRole="link" style={styles.supportLink} onPress={() => { void openSupportLink(`mailto:${supportEmail}`); }}>{supportEmail}</Text>
             </Text>
             <TouchableOpacity
               style={[styles.popupOkBtn, { backgroundColor: '#18181B' }]}
@@ -1299,6 +1313,7 @@ const getStyles = (isDark: boolean) => StyleSheet.create({
     textAlign: 'center',
     marginBottom: 8,
   },
+  supportLink: { fontWeight: '700', textDecorationLine: 'underline', color: isDark ? '#FDBA74' : '#9A3412' },
   popupMessage: {
     fontSize: 14,
     color: isDark ? '#94A3B8' : '#71717A',

@@ -14,8 +14,10 @@ export function renderCredentialEmail(options: CredentialMail) {
   return renderTvtiEmail(`TVTI ${role} Account — Registration Number & Temporary Sign-in Details`, `${role} Account Sign-in Details`, [
     `Dear ${options.name},`,
     `Your ${role.toLowerCase()} account is ready.`,
-    `Registration Number: ${options.registrationNumber}\nRegistered Email: ${options.to}\nTemporary Password: ${options.temporaryPassword}\nValid until: ${expiry}`,
+    `Registration Number: ${options.registrationNumber}\nRegistered Email: ${options.to}`,
+    { label: 'Temporary Password', value: options.temporaryPassword, copyHint: 'Select or press and hold the password, then choose Copy.' },
+    `Valid until: ${expiry}`,
     'Use your registration number or registered email to sign in. You must set a permanent password at your first login. If this is a replacement credentials email, previous temporary passwords no longer work.',
     'Please keep these details private.',
-  ].join('\n\n'));
+  ]);
 }

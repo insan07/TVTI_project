@@ -38,11 +38,6 @@ export default function CourseDetail() {
         'Good hand-eye coordination for delicate micro-soldering work.',
         'Basic physical fitness and attention to detail.',
       ],
-      schedule: {
-        startDate: 'September 10, 2026',
-        days: 'Tue & Thu',
-        times: '9:00 AM - 12:00 PM',
-      },
     },
     'mobile-phone-repairing-hardware-software': {
       slug: 'mobile-phone-repairing-hardware-software',
@@ -63,11 +58,6 @@ export default function CourseDetail() {
         'Basic computer operation skills.',
         'Enthusiasm for mobile tech, software tools, and electronics.',
       ],
-      schedule: {
-        startDate: 'September 15, 2026',
-        days: 'Mon, Wed & Fri',
-        times: '1:00 PM - 4:00 PM',
-      },
     },
     'laptop-desktop-repairing': {
       slug: 'laptop-desktop-repairing',
@@ -88,11 +78,6 @@ export default function CourseDetail() {
         'Basic understanding of electronic components or mobile repair background.',
         'Familiarity with computer hardware configurations and operating systems.',
       ],
-      schedule: {
-        startDate: 'October 05, 2026',
-        days: 'Sat & Sun',
-        times: '1:00 PM - 5:00 PM',
-      },
     },
     'home-appliances-repairing': {
       slug: 'home-appliances-repairing',
@@ -113,11 +98,6 @@ export default function CourseDetail() {
         'Passed G.C.E. O/L or basic mathematics preferred.',
         'Interest in electrical circuits and appliance diagnostics.',
       ],
-      schedule: {
-        startDate: 'September 20, 2026',
-        days: 'Mon & Fri',
-        times: '2:00 PM - 5:00 PM',
-      },
     },
     'cctv-installation': {
       slug: 'cctv-installation',
@@ -138,11 +118,6 @@ export default function CourseDetail() {
         'Basic computer network concepts or basic computing knowledge.',
         'Ability to work with basic wiring tools.',
       ],
-      schedule: {
-        startDate: 'September 01, 2026',
-        days: 'Sun',
-        times: '9:00 AM - 3:00 PM',
-      },
     },
     'home-wiring': {
       slug: 'home-wiring',
@@ -163,11 +138,6 @@ export default function CourseDetail() {
         'No prior qualifications required.',
         'Basic physical fitness suitable for electrical installation work.',
       ],
-      schedule: {
-        startDate: 'October 01, 2026',
-        days: 'Tue & Thu',
-        times: '1:00 PM - 4:30 PM',
-      },
     },
   }
 
@@ -285,27 +255,6 @@ export default function CourseDetail() {
                   </li>
                 ))}
               </ul>
-            </div>
-
-            {/* Detailed Schedule */}
-            <div className="space-y-4">
-              <h2 className="font-heading font-bold text-xl uppercase tracking-wider text-brand-black border-b border-black/5 pb-2">
-                Training Schedule
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-brand-light p-6 rounded-xl border border-black/5">
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase tracking-wider font-heading font-bold text-brand-charcoal/50">Next Start Date</span>
-                  <p className="font-heading font-bold text-brand-black text-sm uppercase">{course.schedule.startDate}</p>
-                </div>
-                <div className="space-y-1 border-t sm:border-t-0 sm:border-l border-black/10 sm:pl-4 pt-3 sm:pt-0">
-                  <span className="text-[10px] uppercase tracking-wider font-heading font-bold text-brand-charcoal/50">Class Days</span>
-                  <p className="font-heading font-bold text-brand-black text-sm uppercase">{course.schedule.days}</p>
-                </div>
-                <div className="space-y-1 border-t sm:border-t-0 sm:border-l border-black/10 sm:pl-4 pt-3 sm:pt-0">
-                  <span className="text-[10px] uppercase tracking-wider font-heading font-bold text-brand-charcoal/50">Class Times</span>
-                  <p className="font-heading font-bold text-brand-black text-sm uppercase">{course.schedule.times}</p>
-                </div>
-              </div>
             </div>
 
           </div>
